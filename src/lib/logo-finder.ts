@@ -16,9 +16,9 @@ function getClient(): OpenAI {
 }
 
 const LOGOS_DIR = path.join(process.cwd(), "public", "logos");
-const KAMAI_API_KEY =
-  process.env.KAMAI_API_KEY || "cd_news_qfEoOjTVpiPk95egewrfQneT";
-const KAMAI_BASE = "https://kamai.minai.work/api/v1";
+// From the server environment only. Never put a key, or a fallback for one, in this file.
+const KAMAI_API_KEY = process.env.KAMAI_API_KEY;
+const KAMAI_BASE = "https://kamai.b11.dev/api/v1";
 
 // Brands we already have hardcoded logos for — skip these
 const KNOWN_BRANDS = new Set([
@@ -135,7 +135,7 @@ async function searchForLogo(brand: string): Promise<LogoSearchResult> {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-api-key": KAMAI_API_KEY,
+        "x-api-key": KAMAI_API_KEY ?? "",
       },
       body: JSON.stringify({
         url: `https://www.google.com/search?q=${searchQuery}`,
@@ -307,6 +307,12 @@ export async function discoverLogo(
     return { found: true, filename: existing.filename };
   }
 
+  // Without a key the search cannot run. Return before anything is stored: a
+  // failed search is remembered as "not found" and the brand is never retried.
+  if (!KAMAI_API_KEY) {
+    return { found: false };
+  }
+
   // Search for a logo URL using Qwen web search
   const result = await searchForLogo(brand);
 
@@ -354,6 +360,11 @@ export async function discoverLogo(
 export async function discoverMissingLogos(
   limit = 5,
 ): Promise<{ discovered: number; brands: string[] }> {
+  if (!KAMAI_API_KEY) {
+    console.error("[LogoFinder] KAMAI_API_KEY is not set; logo search is off");
+    return { discovered: 0, brands: [] };
+  }
+
   // Get recent unique categories that aren't in our known set
   const recentArticles = await prisma.article.findMany({
     where: { analyzed: true },
